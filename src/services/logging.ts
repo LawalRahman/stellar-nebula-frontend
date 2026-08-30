@@ -81,18 +81,49 @@ class Logger {
     context?: LogContext,
     error?: Error
   ): LogEntry {
+    const sanitizeContext = (ctx?: LogContext): LogContext | undefined => {
+      if (!ctx) return undefined
+      const sanitized: LogContext = {}
+      const keyPattern = /secret|private|mnemonic|token|password|passphrase|seed|privateKey|wallet|account|address/i
+      for (const k of Object.keys(ctx)) {
+        const v = ctx[k]
+        if (typeof v === 'string' && keyPattern.test(k)) {
+          // Mask wallet/account-like values (keep first/last 4 chars)
+          const str = v as string
+          if (str.length > 8) {
+            sanitized[k] = `${str.slice(0, 4)}...${str.slice(-4)}`
+          } else {
+            sanitized[k] = '****'
+          }
+        } else if (typeof v === 'string' && /S[A-Z0-9]{55,}|G[A-Z0-9]{55,}/i.test(v)) {
+          // Stellar secret/public key pattern: mask partially
+          sanitized[k] = `${(v as string).slice(0, 4)}...${(v as string).slice(-4)}`
+        } else {
+          sanitized[k] = v
+        }
+      }
+      return sanitized
+    }
+
+    const sanitizeError = (err?: Error) => {
+      if (!err) return undefined
+      const name = err.name
+      let message = err.message
+      // redact long-looking secrets in error messages
+      message = message.replace(/S[A-Z0-9]{55,}|G[A-Z0-9]{55,}/gi, (m) => `${m.slice(0, 4)}...${m.slice(-4)}`)
+      return {
+        name,
+        message,
+        stack: this.isDev ? err.stack : undefined,
+      }
+    }
+
     return {
       timestamp: new Date().toISOString(),
       level,
       message,
-      context,
-      error: error
-        ? {
-            name: error.name,
-            message: error.message,
-            stack: this.isDev ? error.stack : undefined,
-          }
-        : undefined,
+      context: sanitizeContext(context),
+      error: sanitizeError(error),
     }
   }
 
