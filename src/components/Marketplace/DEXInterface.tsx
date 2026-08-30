@@ -3,6 +3,8 @@ import type { Asset, Order, Trade } from './types'
 import { SUPPORTED_ASSETS } from './types'
 import { OrderBook } from './OrderBook'
 import { TradeForm } from './TradeForm'
+import { attempt as rateAttempt } from '@/utils/rateLimiter'
+import { useWallet } from '@/hooks'
 import { TradeHistory } from './TradeHistory'
 
 // Mock data generators
@@ -90,7 +92,16 @@ export const DEXInterface: React.FC = () => {
     return () => clearInterval(interval)
   }, [baseAsset, quoteAsset])
 
+  const { walletState } = useWallet()
+
   const handleTradeSubmit = (type: 'buy' | 'sell', price: number, amount: number) => {
+    const actor = walletState.publicKey ?? 'anon'
+    const key = `trade:${actor}`
+    if (!rateAttempt(key, 2000)) {
+      setNotification({ message: 'You are performing actions too quickly. Please wait.', type: 'error' })
+      setTimeout(() => setNotification(null), 3000)
+      return
+    }
     // Simulate order placement
     setNotification({
       message: `Successfully placed ${type} order for ${amount} ${baseAsset.code} at ${price} ${quoteAsset.code}`,

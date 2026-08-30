@@ -18,6 +18,7 @@ import {
 } from '../../services/contracts/shipUpgrade'
 import { fetchShipNFT, type ShipNFTRecord } from '../../services/nft/shipNFT'
 import { retryAsync, isRetryableStellarError } from '@utils/stellar/retry'
+import { attempt as rateAttempt } from '@/utils/rateLimiter'
 
 interface UseShipUpgradeResult {
   shipNFT: ShipNFTRecord | null
@@ -164,6 +165,12 @@ export function useShipUpgrade(
 
   /** Build and submit the upgrade transaction on-chain. */
   const executeUpgrade = useCallback(async () => {
+    // Client-side rate limit: avoid repeated upgrade submissions
+    const actionKey = `upgrade:${resolvedAccountId}:${shipId}`
+    if (!rateAttempt(actionKey, 5000)) {
+      setError('Please wait a moment before trying another upgrade.')
+      return null
+    }
     if (!walletState.isConnected || !walletState.publicKey) {
       setError('Connect a wallet to submit the upgrade transaction.')
       return null
